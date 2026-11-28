@@ -1,16 +1,24 @@
+import threading
 import cv2
 import mediapipe as mp
 import numpy as np
+from collections import deque
 
 KAMERA = 0
+ISLEME_GENISLIK = 640       # MediaPipe'a verilen küçük kopyanın genişliği (hız için)
+ASAGI_ESIK = 150            # dirsek açısı bunun üstündeyse kol "aşağıda" (düz)
+YUKARI_ESIK = 60            # dirsek açısı bunun altındaysa kol "yukarıda" (bükülü)
+GORUNURLUK_ESIK = 0.6
+YUMUSATMA_KARE = 5
+
+KOLLAR = {
+    "SAG": (11, 13, 15),
+    "SOL": (12, 14, 16),
+}
 
 mp_pose = mp.solutions.pose
 mp_draw = mp.solutions.drawing_utils
 
-ASAGI_ESIK = 150
-YUKARI_ESIK = 60
-
-GORUNURLUK_ESIK = 0.6
 
 def calculate_angle(a, b, c):
     a, b, c = np.array(a), np.array(b), np.array(c)
@@ -19,78 +27,165 @@ def calculate_angle(a, b, c):
     return 360 - angle if angle > 180 else angle
 
 
-pose = mp_pose.Pose()
-cap = cv2.VideoCapture(KAMERA)
+def yaz(frame, metin, x, y, boyut, renk, kalinlik, olcek):
+    """Yazıyı kare boyutuna göre ölçekleyerek çizer."""
+    cv2.putText(frame, metin, (int(x * olcek), int(y * olcek)),
+                cv2.FONT_HERSHEY_SIMPLEX, boyut * olcek, renk,
+                max(1, int(round(kalinlik * olcek))))
 
-# Her kol için ayrı hafıza
-kollar = {
-    "SAG": {"noktalar": (11, 13, 15), "durum": None, "sayac": 0},
-    "SOL": {"noktalar": (12, 14, 16), "durum": None, "sayac": 0},
-}
 
-toplam = 0
+class SonKare:
+    """Kameradan sürekli okur, sadece en son kareyi saklar (gecikmeyi önler)."""
+    def __init__(self, kaynak):
+        self.cap = cv2.VideoCapture(kaynak)
+        self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        self.ok, self.frame = self.cap.read()
+        self.calisiyor = True
+        threading.Thread(target=self._oku, daemon=True).start()
 
-while True:
-    ok, frame = cap.read()
-    if not ok:
-        break
+    def _oku(self):
+        while self.calisiyor:
+            ok, frame = self.cap.read()
+            if not ok:
+                self.ok = False
+                break
+            self.frame, self.ok = frame, True
 
-    rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-    result = pose.process(rgb)
+    def isOpened(self):
+        return self.cap.isOpened()
 
-    if result.pose_landmarks:
-        lm = result.pose_landmarks.landmark
-        y_konum = 40
+    def read(self):
+        return self.ok, self.frame
 
-        gorunen_kol = 0
+    def release(self):
+        self.calisiyor = False
+        self.cap.release()
 
-        for isim, kol in kollar.items():
-            o, d, b = kol["noktalar"]
 
-            gorunurluk = min(lm[o].visibility, lm[d].visibility, lm[b].visibility)
+class BicepCurl:
+    def __init__(self):
+        self.pose = mp_pose.Pose(
+            model_complexity=0,
+            min_detection_confidence=0.5,
+            min_tracking_confidence=0.5,
+        )
+        self.reset()
 
-            if gorunurluk < GORUNURLUK_ESIK:
-                # Kol görünmüyor: saymayı atla, durumu sıfırla
-                kol["durum"] = None
-                cv2.putText(frame, f"{isim}: GORUNMUYOR", (20, y_konum),
-                            cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 255), 2)
+    def reset(self):
+        # Her kol için ayrı hafıza
+        self.kollar = {
+            isim: {"noktalar": noktalar, "durum": None, "sayac": 0,
+                   "gecmis": deque(maxlen=YUMUSATMA_KARE)}
+            for isim, noktalar in KOLLAR.items()
+        }
+
+    def _kol_sifirla(self, kol):
+        kol["durum"] = None
+        kol["gecmis"].clear()
+
+    def process(self, frame):
+        """BGR kare alır; (işlenmiş kare, bilgi sözlüğü) döndürür.
+        MediaPipe küçük kopyada çalışır, çizim orijinal karede yapılır."""
+        h, w = frame.shape[:2]
+        olcek = max(w / 1280.0, 0.6)    # yazı boyutları kare genişliğine göre ayarlanır
+
+        oran = ISLEME_GENISLIK / w
+        kucuk = cv2.resize(frame, (ISLEME_GENISLIK, int(h * oran)))
+        rgb = cv2.cvtColor(kucuk, cv2.COLOR_BGR2RGB)
+        rgb.flags.writeable = False
+        result = self.pose.process(rgb)
+
+        uyari = None
+
+        if result.pose_landmarks:
+            lm = result.pose_landmarks.landmark
+            y_konum = 40
+            gorunen_kol = 0
+
+            for isim, kol in self.kollar.items():
+                o, d, b = kol["noktalar"]
+                gorunurluk = min(lm[o].visibility, lm[d].visibility, lm[b].visibility)
+
+                if gorunurluk < GORUNURLUK_ESIK:
+                    # Kol görünmüyor: saymayı atla, durumu sıfırla
+                    self._kol_sifirla(kol)
+                    yaz(frame, f"{isim}: GORUNMUYOR", 20, y_konum, 0.8, (0, 0, 255), 2, olcek)
+                    y_konum += 40
+                    continue
+
+                gorunen_kol += 1
+
+                # Piksel koordinatları (açı hesabı ekran oranından etkilenmesin)
+                omuz = [lm[o].x * w, lm[o].y * h]
+                dirsek = [lm[d].x * w, lm[d].y * h]
+                bilek = [lm[b].x * w, lm[b].y * h]
+
+                kol["gecmis"].append(calculate_angle(omuz, dirsek, bilek))
+                aci = float(np.mean(kol["gecmis"]))   # titremeyi azaltır
+
+                # Durum makinesi (her kol kendi durumunu kullanır)
+                if aci > ASAGI_ESIK:
+                    kol["durum"] = "ASAGI"
+                if aci < YUKARI_ESIK and kol["durum"] == "ASAGI":
+                    kol["durum"] = "YUKARI"
+                    kol["sayac"] += 1
+
+                yaz(frame, f"{isim}: {kol['sayac']}  aci:{int(aci)}  {kol['durum']}",
+                    20, y_konum, 0.8, (0, 255, 0), 2, olcek)
                 y_konum += 40
-                continue
 
-            gorunen_kol += 1
+            if gorunen_kol < 2:
+                uyari = "Kollarini tam goster!"
 
-            omuz = [lm[o].x, lm[o].y]
-            dirsek = [lm[d].x, lm[d].y]
-            bilek = [lm[b].x, lm[b].y]
-            aci = calculate_angle(omuz, dirsek, bilek)
+            mp_draw.draw_landmarks(frame, result.pose_landmarks, mp_pose.POSE_CONNECTIONS)
+        else:
+            for kol in self.kollar.values():
+                self._kol_sifirla(kol)
+            uyari = "Kimse bulunamadi"
 
-            # Durum makinesi (her kol kendi durumunu kullanır)
-            if aci > ASAGI_ESIK:
-                kol["durum"] = "ASAGI"
-            if aci < YUKARI_ESIK and kol["durum"] == "ASAGI":
-                kol["durum"] = "YUKARI"
-                kol["sayac"] += 1
+        toplam = sum(kol["sayac"] for kol in self.kollar.values())
+        yaz(frame, f"TOPLAM: {toplam}", 20, 120, 0.8, (0, 255, 255), 2, olcek)
 
-            cv2.putText(frame, f"{isim}: {kol['sayac']}  aci:{int(aci)}  {kol['durum']}",
-                        (20, y_konum), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
-            y_konum += 40
+        if uyari:
+            yaz(frame, uyari, 20, 200, 1.0, (0, 0, 255), 3, olcek)
 
-        if gorunen_kol < 2:
-            cv2.putText(frame, "Kollarini tam goster!", (20, 200),
-                        cv2.FONT_HERSHEY_SIMPLEX, 1, (0, 0, 255), 3)
+        bilgi = {
+            "sayac_sag": self.kollar["SAG"]["sayac"],
+            "sayac_sol": self.kollar["SOL"]["sayac"],
+            "toplam": toplam,
+            "uyari": uyari,
+        }
+        return frame, bilgi
 
-        toplam = kollar["SOL"]["sayac"] + kollar["SAG"]["sayac"]
-        cv2.putText(frame, f"TOPLAM: {toplam}", (20, 120), cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 255), 2)
 
-        mp_draw.draw_landmarks(frame, result.pose_landmarks, mp_pose.POSE_CONNECTIONS)
+def main():
+    egzersiz = BicepCurl()
+    cap = SonKare(KAMERA)
 
-    else:
-        for kol in kollar.values():
-            kol["durum"] = None
+    if not cap.isOpened():
+        print("Kamera acilamadi:", KAMERA)
+        return
 
-    cv2.imshow("Bicep Curl", frame)
-    if cv2.waitKey(1) & 0xFF == ord("q"):
-        break
+    cv2.namedWindow("Bicep Curl", cv2.WINDOW_NORMAL)
+    cv2.resizeWindow("Bicep Curl", 960, 540)
 
-cap.release()
-cv2.destroyAllWindows()
+    while True:
+        ok, frame = cap.read()
+        if not ok or frame is None:
+            break
+
+        frame, _ = egzersiz.process(frame.copy())
+
+        cv2.imshow("Bicep Curl", frame)
+        tus = cv2.waitKey(1) & 0xFF
+        if tus == ord("q"):
+            break
+        if tus == ord("r"):
+            egzersiz.reset()
+
+    cap.release()
+    cv2.destroyAllWindows()
+
+
+if __name__ == "__main__":
+    main()
