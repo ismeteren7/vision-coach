@@ -1,3 +1,8 @@
 opencv-contrib-python==4.11.0.86
 mediapipe==0.10.21
-numpy<2
+numpy==1.26.4
+protobuf==4.25.9
+pyarrow==18.1.0
+streamlit==1.40.2
+streamlit-webrtc==0.79.1
+av==18.1.1
