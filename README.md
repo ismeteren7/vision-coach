@@ -1,6 +1,6 @@
 # AI Coach
 
-Kamera görüntüsünden egzersiz tekrarlarını sayan, kol formunu kontrol eden ve yorgunluğu izleyen bilgisayarla görü projesi. Python, OpenCV ve MediaPipe ile yazıldı. Her şey bilgisayarda yerel çalışır, kamera görüntüsü kaydedilmez ve hiçbir yere gönderilmez.
+Kamera görüntüsünden egzersiz tekrarlarını sayan, kol formunu kontrol eden ve yorgunluğu izleyen bilgisayarla görü projesi. Python, OpenCV ve MediaPipe ile yazıldı. Yerel çalıştırıldığında görüntü bilgisayarınızda işlenir ve kaydedilmez.
 
 > Bu proje bir öğrenme prototipidir. Güvenlik ya da sağlık amaçlı bir ürün değildir, araç kullanırken güvenilmemelidir.
 
@@ -49,7 +49,30 @@ pip install -r requirements.txt
 
 `requirements.txt` sürümleri sabitler (`opencv-contrib-python==4.11.0.86`, `mediapipe==0.10.21`, `numpy<2`). Daha yeni MediaPipe sürümlerinde `mp.solutions` bulunmadığı için bu sürümler önemlidir.
 
-## Çalıştırma
+## Arayüz (Streamlit)
+
+Üç modül, tarayıcıda açılan tek bir arayüzde birleştirilmiştir. Komutu `app.py` ile aynı klasörde çalıştırın:
+
+```bash
+streamlit run app.py
+```
+
+1. Sol menüden modülü seçin: **Bicep Curl**, **Omuz Press** veya **Uyku Tespiti**.
+2. **START** düğmesine basın ve tarayıcının kamera iznini verin.
+3. Görüntünün üzerinde çizimler, altında sayaç, durum ve uyarı bilgileri görünür.
+4. **Sıfırla** düğmesi sayacı sıfırlar (Uyku Tespiti'nde kalibrasyonu yeniden başlatır).
+
+Notlar:
+
+- Görüntü tarayıcıdan alınır (`streamlit-webrtc`). Bu yüzden arayüzde `KAMERA` ayarı kullanılmaz, tarayıcının seçtiği kamera kullanılır.
+- Bağlantı kurulurken Google'ın herkese açık STUN sunucusu kullanılır. Uygulama yerel çalıştırıldığında kareler bilgisayarınızda işlenir.
+- Uyku Tespiti'nde sesli alarm, uygulamanın çalıştığı bilgisayarda `winsound` ile çalınır (yalnızca Windows). Diğer sistemlerde yalnızca ekran uyarısı gösterilir.
+- Kare işlenirken bir hata olursa arayüzde gösterilir.
+- Yeni bir modül eklemek için sınıfın `reset()` ve `process(frame)` metodları olması ve `app.py` içindeki `EGZERSIZLER` sözlüğüne bir satır eklenmesi yeterlidir.
+
+## Modülleri tek başına çalıştırma
+
+Her modül kendi penceresinde de çalışır:
 
 ```bash
 python bicep_curl.py
@@ -64,7 +87,7 @@ python drowsiness_detector.py
 
 ### Kamera ayarı
 
-Her dosyanın başında `KAMERA = 0` yazar, yani varsayılan olarak bilgisayarın kamerası kullanılır. Kamera açılmazsa `1` deneyin.
+Bu ayar yalnızca modülleri tek başına çalıştırırken geçerlidir. Her dosyanın başında `KAMERA = 0` yazar, yani varsayılan olarak bilgisayarın kamerası kullanılır. Kamera açılmazsa `1` deneyin.
 
 Telefon kamerası için (Android) IP Webcam uygulamasını kurup aynı Wi-Fi ağında şunu yazın:
 
@@ -95,7 +118,7 @@ Eşikler her dosyanın en üstünde sabit olarak durur.
 
 ## Kullanılan teknolojiler
 
-Python, OpenCV, MediaPipe (Pose, Face Mesh), NumPy.
+Python, OpenCV, MediaPipe (Pose, Face Mesh), NumPy, Streamlit, streamlit-webrtc.
 
 ## Lisans
 
