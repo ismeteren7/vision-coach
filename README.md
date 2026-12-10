@@ -47,7 +47,7 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-`requirements.txt` sürümleri sabitler (`opencv-contrib-python==4.11.0.86`, `mediapipe==0.10.21`, `numpy<2`). Daha yeni MediaPipe sürümlerinde `mp.solutions` bulunmadığı için bu sürümler önemlidir.
+`requirements.txt` bütün paketlerin sürümlerini sabitler (örneğin `mediapipe==0.10.21`, `numpy==1.26.4`). Daha yeni MediaPipe sürümlerinde `mp.solutions` bulunmadığı için bu sürümler önemlidir.
 
 ## Arayüz (Streamlit)
 
