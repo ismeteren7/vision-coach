@@ -40,7 +40,7 @@ ALARM_DURUMLARI = {"GOZ_KAPALI", "YUZ_YOK"}
 
 st.set_page_config(page_title="AI Coach", page_icon="🏋️", layout="wide")
 st.title("AI Coach")
-st.caption("Kamera ile egzersiz sayacı, duruş analizi ve uyku dedektörü")
+st.caption("Kamera ile egzersiz sayacı ve uyku dedektörü")
 
 secim = st.sidebar.selectbox("Modül", list(EGZERSIZLER.keys()))
 st.sidebar.info(ACIKLAMALAR.get(secim, ""))
