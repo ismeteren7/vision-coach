@@ -38,8 +38,8 @@ ETIKETLER = {
 
 ALARM_DURUMLARI = {"GOZ_KAPALI", "YUZ_YOK"}
 
-st.set_page_config(page_title="AI Coach", page_icon="🏋️", layout="wide")
-st.title("AI Coach")
+st.set_page_config(page_title="Vision Coach", page_icon="🏋️", layout="wide")
+st.title("Vision Coach")
 st.caption("Kamera ile egzersiz sayacı ve uyku dedektörü")
 
 secim = st.sidebar.selectbox("Modül", list(EGZERSIZLER.keys()))
