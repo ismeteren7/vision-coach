@@ -1,4 +1,4 @@
-# AI Coach
+# Vision Coach
 
 Kamera görüntüsünden egzersiz tekrarlarını sayan, kol formunu kontrol eden ve yorgunluğu izleyen bilgisayarla görü projesi. Python, OpenCV ve MediaPipe ile yazıldı. Yerel çalıştırıldığında görüntü bilgisayarınızda işlenir ve kaydedilmez.
 
@@ -38,8 +38,8 @@ Face Mesh ile göz kapaklarının noktaları bulunur ve göz açıklık oranı h
 **Gereksinimler:** Python **3.11** ve çalışan bir kamera. Python 3.12 ve üstünde MediaPipe'ın bu projede kullanılan sürümü kurulamayabilir.
 
 ```bash
-git clone https://github.com/ismeteren7/ai-coach.git
-cd ai-coach
+git clone https://github.com/ismeteren7/vision-coach.git
+cd vision-coach
 
 python -m venv .venv
 .venv\Scripts\activate          # Mac/Linux: source .venv/bin/activate
